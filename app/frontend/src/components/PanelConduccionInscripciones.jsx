@@ -174,6 +174,7 @@ export const PanelConduccionInscripciones = ({ onIrAEstudiante }) => {
 
   // Estado para prevenir doble clic y mostrar feedback de procesamiento en filas
   const [procesandoId, setProcesandoId] = useState(null);
+  const [exportandoExcel, setExportandoExcel] = useState(false);
 
   // Notificación tipo toast temporal para confirmar acciones realizadas
   const [toast, setToast] = useState(null);
@@ -253,6 +254,23 @@ export const PanelConduccionInscripciones = ({ onIrAEstudiante }) => {
     setBusqueda('');
     setFiltroPosgrado('Todos');
     setFiltroEstado('Todos');
+  };
+
+  // Exporta a Excel (.xlsx) el listado correspondiente a los filtros activos
+  const handleExportarExcel = async () => {
+    try {
+      setExportandoExcel(true);
+      const filename = await legajoService.exportarLegajosExcel({
+        estado: filtroEstado,
+        carrera: filtroPosgrado,
+        q: busqueda,
+      });
+      mostrarToast(`Archivo ${filename} descargado correctamente.`, 'success');
+    } catch (err) {
+      mostrarToast(err.message || 'No se pudo exportar el archivo Excel.', 'error');
+    } finally {
+      setExportandoExcel(false);
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -598,6 +616,17 @@ export const PanelConduccionInscripciones = ({ onIrAEstudiante }) => {
           disabled={cargando || (!busqueda && filtroPosgrado === 'Todos' && filtroEstado === 'Todos')}
         >
           Resetear
+        </button>
+
+        <button
+          type="button"
+          className="btn-primary"
+          style={{ width: 'auto', padding: '8px 14px', fontSize: '13px', whiteSpace: 'nowrap' }}
+          onClick={handleExportarExcel}
+          disabled={cargando || exportandoExcel || inscripcionesFiltradas.length === 0}
+          aria-label="Exportar listado a Excel"
+        >
+          {exportandoExcel ? 'Exportando...' : '📊 Exportar Excel'}
         </button>
       </div>
 
