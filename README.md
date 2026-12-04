@@ -93,6 +93,7 @@ El archivo [`docker/database/init.sql`](docker/database/init.sql) carga automát
 | `make test` | `docker compose exec backend pytest -v` | Corre la suite Pytest del backend |
 | `make test-cov` | `docker compose exec backend pytest --cov=src ...` | Corre Pytest con cobertura |
 | `make db-shell` | `docker compose exec db psql ...` | Abre consola interactiva PostgreSQL |
+| `make seed-demo` | `docker compose exec backend python -m src.shared.seed_demo` | Precarga cohortes, legajos y PDFs de demostración |
 | `make down` | `docker compose down` | Detiene contenedores |
 | `make clean` | `docker compose down -v` | Resetea contenedores y volúmenes (DB + PDFs) |
 
@@ -157,6 +158,7 @@ postgrados_frlp/
 
 ## 📚 Documentación de Referencia
 
+* 📘 [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md) — Manual de Usuario (instalación, roles, flujos y exportación Excel)
 * 📋 [`docs/SRS.md`](docs/SRS.md) — Especificación de Requisitos
 * 📦 [`docs/PRD.md`](docs/PRD.md) — Product Requirements Document
 * 🏗️ [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) — Arquitectura del sistema
