@@ -11,11 +11,14 @@ from src.legajos.schemas import (
     LegajoPage,
     LegajoResponse,
     LegajoUpdate,
+    LegajoVencimientoResponse,
 )
 from src.legajos.service import (
     create_legajo,
+    expire_reservations,
     get_legajo,
     get_my_legajo,
+    graduate_legajo,
     list_legajos,
     send_legajo,
     update_legajo,
@@ -24,6 +27,7 @@ from src.legajos.service import (
 from src.shared.auth.dependencies import require_roles
 from src.shared.auth.errors import AuthenticationError
 from src.shared.database import get_db
+from src.shared.email import EmailNotifier, get_email_notifier
 from src.shared.models import User
 
 router = APIRouter(prefix="/legajos", tags=["Legajos"])
@@ -64,6 +68,19 @@ async def get_legajos(
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.post("/vencimientos", response_model=LegajoVencimientoResponse)
+async def post_vencimientos(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("ADMIN_POSGRADO", "SUPERADMIN"))],
+    notifier: Annotated[EmailNotifier, Depends(get_email_notifier)],
+) -> LegajoVencimientoResponse:
+    legajos = await expire_reservations(db, notifier=notifier)
+    return LegajoVencimientoResponse(
+        vencidos=len(legajos),
+        legajos=[legajo.id for legajo in legajos],
     )
 
 
@@ -110,9 +127,10 @@ async def post_send_legajo(
     legajo_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_roles("ASPIRANTE"))],
+    notifier: Annotated[EmailNotifier, Depends(get_email_notifier)],
 ) -> LegajoResponse:
     legajo = await get_legajo(db, legajo_id)
-    legajo = await send_legajo(db, legajo, user)
+    legajo = await send_legajo(db, legajo, user, notifier=notifier)
     return LegajoResponse.model_validate(legajo)
 
 
@@ -122,7 +140,19 @@ async def patch_legajo_state(
     payload: LegajoEstadoUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_roles("ADMIN_POSGRADO", "SUPERADMIN"))],
+    notifier: Annotated[EmailNotifier, Depends(get_email_notifier)],
 ) -> LegajoResponse:
     legajo = await get_legajo(db, legajo_id)
-    legajo = await update_legajo_state(db, legajo, payload, user)
+    legajo = await update_legajo_state(db, legajo, payload, user, notifier=notifier)
+    return LegajoResponse.model_validate(legajo)
+
+
+@router.post("/{legajo_id}/graduar", response_model=LegajoResponse)
+async def post_graduate_legajo(
+    legajo_id: UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(require_roles("ADMIN_POSGRADO", "SUPERADMIN"))],
+    notifier: Annotated[EmailNotifier, Depends(get_email_notifier)],
+) -> LegajoResponse:
+    legajo = await graduate_legajo(db, legajo_id, user, notifier=notifier)
     return LegajoResponse.model_validate(legajo)

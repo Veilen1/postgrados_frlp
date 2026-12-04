@@ -108,6 +108,8 @@ class LegajoResponse(BaseModel):
     tipo_beca: str | None
     fecha_inscripcion: datetime | None
     fecha_aprobacion: datetime | None
+    fecha_completado: datetime | None
+    fecha_graduacion: datetime | None
     motivo_observacion: str | None
     semaforo: str | None
     created_at: datetime | None
@@ -119,3 +121,8 @@ class LegajoPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class LegajoVencimientoResponse(BaseModel):
+    vencidos: int
+    legajos: list[UUID]

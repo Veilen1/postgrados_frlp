@@ -81,6 +81,8 @@ class Legajo(Base):
     tipo_beca: Mapped[str | None] = mapped_column(String(20))
     fecha_inscripcion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fecha_aprobacion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fecha_completado: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fecha_graduacion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_observacion: Mapped[str | None] = mapped_column(Text)
     semaforo: Mapped[str | None] = mapped_column(
         String(10),

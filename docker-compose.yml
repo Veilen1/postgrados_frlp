@@ -29,6 +29,18 @@ services:
     networks:
       - backend_net
 
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: postgrado-mailhog
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - backend_net
+
   backend:
     build:
       context: ./app/backend
@@ -47,6 +59,14 @@ services:
       STORAGE_PATH: ${STORAGE_PATH:-/var/postgrado-storage}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-mailhog}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-posgrado@frlp.utn.edu.ar}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-5}
     ports:
       - "8000:8000"
     volumes:
