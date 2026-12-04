@@ -1,9 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.legajos.excel_export import (
+    XLSX_MEDIA_TYPE,
+    build_export_filename,
+    build_legajos_excel,
+)
 from src.legajos.schemas import (
     LegajoCreate,
     LegajoEstado,
@@ -20,6 +25,7 @@ from src.legajos.service import (
     get_my_legajo,
     graduate_legajo,
     list_legajos,
+    list_legajos_for_export,
     send_legajo,
     update_legajo,
     update_legajo_state,
@@ -68,6 +74,37 @@ async def get_legajos(
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.get("/export")
+async def export_legajos_excel(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _: Annotated[User, Depends(require_roles("ADMIN_POSGRADO", "SUPERADMIN"))],
+    cohorte_id: UUID | None = None,
+    estado: LegajoEstado | None = None,
+    carrera: Annotated[str | None, Query(max_length=150)] = None,
+    q: Annotated[str | None, Query(max_length=150)] = None,
+    solicita_beca: bool | None = None,
+) -> Response:
+    items = await list_legajos_for_export(
+        db,
+        cohorte_id=cohorte_id,
+        estado=estado,
+        carrera=carrera,
+        q=q,
+        solicita_beca=solicita_beca,
+    )
+    content = build_legajos_excel(items)
+    filename = build_export_filename(items, cohorte_id=cohorte_id)
+    return Response(
+        content=content,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

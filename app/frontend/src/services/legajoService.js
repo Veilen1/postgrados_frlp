@@ -220,4 +220,99 @@ export const legajoService = {
     const blob = await response.blob();
     return window.URL.createObjectURL(blob);
   },
+
+  /**
+   * Exporta el listado de legajos filtrados a un archivo Excel (.xlsx).
+   * Endpoint: GET /api/v1/legajos/export
+   * Requiere rol ADMIN_POSGRADO o SUPERADMIN.
+   *
+   * @param {object} [params={}] - Filtros activos del panel de conducción
+   * @param {string} [params.estado] - Estado RBAC del legajo
+   * @param {string} [params.cohorteId] - UUID de cohorte
+   * @param {string} [params.carrera] - Nombre de la carrera/posgrado
+   * @param {string} [params.q] - Texto de búsqueda (alumno, DNI o legajo)
+   * @param {boolean} [params.solicitaBeca] - Filtro de solicitud de beca
+   * @returns {Promise<string>} Nombre del archivo descargado
+   */
+  async exportarLegajosExcel({ estado, cohorteId, carrera, q, solicitaBeca } = {}) {
+    const queryParams = new URLSearchParams();
+
+    if (estado && estado !== 'Todos') {
+      queryParams.append('estado', estado);
+    }
+    if (cohorteId) {
+      queryParams.append('cohorte_id', cohorteId);
+    }
+    if (carrera && carrera !== 'Todos') {
+      queryParams.append('carrera', carrera);
+    }
+    if (q && q.trim()) {
+      queryParams.append('q', q.trim());
+    }
+    if (typeof solicitaBeca === 'boolean') {
+      queryParams.append('solicita_beca', String(solicitaBeca));
+    }
+
+    const queryString = queryParams.toString();
+    const url = `${API_URL}/legajos/export${queryString ? `?${queryString}` : ''}`;
+
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: authService.getAuthHeaders(),
+      });
+    } catch (err) {
+      if (
+        err instanceof TypeError ||
+        err?.name === 'TypeError' ||
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('NetworkError') ||
+        err?.message?.includes('network error')
+      ) {
+        const networkError = new Error('No se pudo conectar con el servidor de Posgrado. Verifique que el backend esté activo.');
+        networkError.status = 0;
+        networkError.originalError = err;
+        throw networkError;
+      }
+      throw err;
+    }
+
+    if (!response.ok) {
+      let mensaje = `Error al exportar Excel (${response.status})`;
+      try {
+        const errorText = await response.text();
+        const errorBody = JSON.parse(errorText);
+        if (typeof errorBody?.detail === 'string') {
+          mensaje = errorBody.detail;
+        } else if (Array.isArray(errorBody?.detail)) {
+          mensaje = errorBody.detail.map((err) => `${err.loc?.slice(-1)}: ${err.msg}`).join(', ');
+        } else if (errorBody?.message) {
+          mensaje = errorBody.message;
+        }
+      } catch {
+        // Si no es JSON, se conserva el mensaje por defecto
+      }
+      const error = new Error(mensaje);
+      error.status = response.status;
+      throw error;
+    }
+
+    const disposition = response.headers?.get?.('content-disposition') || '';
+    const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+    const today = new Date().toISOString().slice(0, 10);
+    const filename = filenameMatch?.[1] || `inscriptos-posgrado-${today}.xlsx`;
+
+    const blob = await response.blob();
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(blobUrl);
+
+    return filename;
+  },
 };

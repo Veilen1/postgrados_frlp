@@ -81,4 +81,42 @@ describe('PanelConduccionInscripciones Component', () => {
       );
     });
   });
+
+  it('exporta a Excel enviando los filtros activos', async () => {
+    vi.spyOn(legajoService, 'obtenerLegajos').mockResolvedValue({
+      items: [
+        {
+          id: 'leg-apr',
+          numero_legajo: '26-MSIS-01-001',
+          dni: '38940112',
+          nombre: 'Sofía',
+          apellido: 'Benítez',
+          estado: 'APROBADO',
+          cohorte: { nombre: 'Cohorte 2026', carrera: 'Maestría en Sistemas' },
+        },
+      ],
+    });
+    vi.spyOn(legajoService, 'exportarLegajosExcel').mockResolvedValue(
+      'inscriptos-posgrado-2026-12-04.xlsx'
+    );
+
+    render(<PanelConduccionInscripciones />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sofía Benítez')).toBeDefined();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Filtrar por estado/i), {
+      target: { value: 'APROBADO' },
+    });
+    fireEvent.click(screen.getByLabelText(/Exportar listado a Excel/i));
+
+    await waitFor(() => {
+      expect(legajoService.exportarLegajosExcel).toHaveBeenCalledWith({
+        estado: 'APROBADO',
+        carrera: 'Todos',
+        q: '',
+      });
+    });
+  });
 });
