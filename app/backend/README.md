@@ -47,7 +47,7 @@ El endpoint `/api/v1/health` comprueba la conexión a PostgreSQL y
 Desde `app/backend`:
 
 ```powershell
-python -m pytest --cov=src.auth --cov=src.legajos --cov=src.shared.auth --cov=src.shared.api --cov-report=term-missing
+python -m pytest --cov=src.auth --cov=src.legajos --cov=src.shared.auth --cov=src.shared.api --cov=src.shared.email --cov-report=term-missing
 ```
 
 ## Endpoints implementados
@@ -66,9 +66,11 @@ python -m pytest --cov=src.auth --cov=src.legajos --cov=src.shared.auth --cov=sr
 | `GET` | `/api/v1/legajos/mi-legajo` | Consulta el legajo propio de un aspirante o alumno |
 | `GET` | `/api/v1/legajos/{legajo_id}` | Consulta el legajo propio o, para administración, cualquier legajo |
 | `GET` | `/api/v1/legajos` | Lista legajos paginados y filtrables; requiere rol administrativo |
+| `POST` | `/api/v1/legajos/vencimientos` | Vence reservas de vacante con más de 30 días; requiere rol administrativo |
 | `PUT` | `/api/v1/legajos/{legajo_id}` | Edita datos del titular en estado `BORRADOR` u `OBSERVADO` |
 | `POST` | `/api/v1/legajos/{legajo_id}/enviar` | Envía una preinscripción con documentos `DNI` y `TITULO_GRADO` cargados |
-| `PATCH` | `/api/v1/legajos/{legajo_id}/estado` | Revisa, observa o rechaza; requiere rol administrativo |
+| `POST` | `/api/v1/legajos/{legajo_id}/graduar` | Pasa un legajo `ACTIVO` a `GRADUADO`; requiere rol administrativo |
+| `PATCH` | `/api/v1/legajos/{legajo_id}/estado` | Revisa, observa, rechaza, completa o activa; requiere rol administrativo |
 | `POST` | `/api/v1/legajos/{legajo_id}/documentos` | Carga un PDF en el almacenamiento privado del legajo |
 | `GET` | `/api/v1/legajos/{legajo_id}/documentos` | Lista metadatos de documentos del titular o administración |
 | `GET` | `/api/v1/documentos/{document_id}/download` | Descarga un PDF como adjunto; titular o administración |
@@ -171,3 +173,18 @@ junto al número. La decisión y la razón del cambio están documentadas en
 Los campos del formulario visual que no existen en el esquema actual quedan fuera de esta
 API. Los contratos RBAC completos están en
 [`docs/ARQUITECTURA_RBAC.md`](../../docs/ARQUITECTURA_RBAC.md).
+
+### Notificaciones, vencimiento y graduación
+
+El envío de preinscripción, la observación y la aprobación generan emails de texto plano.
+La configuración se toma de `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`,
+`SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS` y `SMTP_TIMEOUT`. En desarrollo se usa
+MailHog (`http://localhost:8025`). Si el SMTP falla, la transición de negocio no se revierte:
+el error se registra en logs.
+
+El endpoint `POST /api/v1/legajos/vencimientos` pasa a `VENCIDO` los legajos `APROBADO` o
+`COMPLETADO` cuya fecha supere los 30 días. El endpoint
+`POST /api/v1/legajos/{legajo_id}/graduar` pasa un legajo `ACTIVO` a `GRADUADO` y registra
+`fecha_graduacion`. El flujo de matriculación usa `PATCH /api/v1/legajos/{legajo_id}/estado`
+con las transiciones `APROBADO → COMPLETADO → ACTIVO`. La migración
+`0006_legajo_lifecycle_dates` agrega `fecha_completado` y `fecha_graduacion`.

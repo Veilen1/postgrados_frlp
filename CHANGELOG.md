@@ -25,6 +25,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Testing & CI/CD:**
   - Suite frontend con Vitest + React Testing Library (`services.test.js`, `Preinscripcion.test.jsx`, `MiLegajo.test.jsx`, `PanelConduccionInscripciones.test.jsx`, `PanelConduccionEstudiante.test.jsx`, `VistaPostgrados.test.jsx`, `VistaEstadisticas.test.jsx` y `flujoCompletoE2E.test.jsx`) integrada en `.github/workflows/ci.yml`.
   - Pruebas backend ampliadas para orden de foreign keys en `create_legajo`, perfil de aspirante y documentos `ANALITICO`.
+- **Cierre del workflow Core (emails, vencimiento y graduación):**
+  - Emails reales del trámite (confirmación, observación, aprobación, vencimiento y graduación) con plantillas y SMTP/MailHog.
+  - Vencimiento automático de reservas de vacante a los 30 días (`POST /api/v1/legajos/vencimientos`).
+  - Graduación de legajos activos (`POST /api/v1/legajos/{legajo_id}/graduar`) y fechas de completado/graduación.
+  - Servicio MailHog en Docker Compose para desarrollo y cobertura del módulo de email en CI.
+
+### Changed
+- Workflow de legajo: `APROBADO → COMPLETADO → ACTIVO`, con auditoría de cada transición.
+- Documentación de endpoints y puesta en marcha actualizada.
 
 ### Fixed
 - Orden correcto de `await db.flush()` dentro de `try/except IntegrityError` en `create_legajo()` para respetar la FK de `auditoria_legajos` en PostgreSQL.

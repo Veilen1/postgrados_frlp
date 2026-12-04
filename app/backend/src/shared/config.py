@@ -33,6 +33,29 @@ class Settings(BaseSettings):
     environment: str = "development"
     storage_path: Path = Path("var/postgrado-storage")
 
+    email_enabled: bool = False
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_from: str = "posgrado@frlp.utn.edu.ar"
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_starttls: bool = False
+    smtp_timeout: float = 5.0
+
+    @field_validator("smtp_port")
+    @classmethod
+    def require_valid_smtp_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("SMTP_PORT debe estar entre 1 y 65535")
+        return value
+
+    @field_validator("smtp_timeout")
+    @classmethod
+    def require_positive_smtp_timeout(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("SMTP_TIMEOUT debe ser positivo")
+        return value
+
     @field_validator("jwt_secret")
     @classmethod
     def require_256_bit_jwt_secret(cls, value: SecretStr) -> SecretStr:

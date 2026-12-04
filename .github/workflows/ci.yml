@@ -50,7 +50,7 @@ jobs:
 
       - name: Ejecutar tests
         working-directory: app/backend
-        run: pytest --cov=src.auth --cov=src.legajos --cov=src.shared.auth --cov=src.shared.api --cov-report=term-missing --cov-fail-under=70
+        run: pytest --cov=src.auth --cov=src.legajos --cov=src.shared.auth --cov=src.shared.api --cov=src.shared.email --cov-report=term-missing --cov-fail-under=70
 
   test-frontend:
     name: Tests unitarios y E2E frontend

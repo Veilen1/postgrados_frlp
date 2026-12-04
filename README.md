@@ -62,12 +62,13 @@ docker compose ps
 
 Al iniciar:
 * **PostgreSQL** ejecuta [`docker/database/init.sql`](docker/database/init.sql) cuando se crea el volumen inicial.
-* **Backend** aplica automáticamente las migraciones pendientes con `alembic upgrade head` (`0001` a `0005`).
+* **Backend** aplica automáticamente las migraciones pendientes con `alembic upgrade head` (`0001` a `0006`).
 
 **URLs locales:**
 * **Frontend UI:** `http://localhost:3000`
 * **Backend Swagger / OpenAPI:** `http://localhost:8000/api/docs`
 * **Healthcheck:** `http://localhost:8000/api/v1/health`
+* **Emails de desarrollo (MailHog):** `http://localhost:8025`
 
 *(Para ejecutar el backend fuera de Docker, seguí [`app/backend/README.md`](app/backend/README.md)).*
 
