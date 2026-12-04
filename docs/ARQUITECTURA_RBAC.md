@@ -215,11 +215,13 @@ números; después, el identificador queda bloqueado para preservar la trazabili
 |---|:---:|---|---|:---:|---|
 | `/api/v1/legajos` | `POST` | `ASPIRANTE` | El `usuario_id` del legajo debe coincidir con `token.sub`. | `201`, `400`, `401`, `403`, `409` | Creación del legajo inicial en estado `BORRADOR`. |
 | `/api/v1/legajos` | `GET` | `ADMIN_POSGRADO`, `SUPERADMIN` | Solo administradores pueden listar el universo de legajos. | `200`, `401`, `403` | Listado paginado de legajos con filtros de cohorte y estado. |
+| `/api/v1/legajos/vencimientos` | `POST` | `ADMIN_POSGRADO`, `SUPERADMIN` | Solo administradores. | `200`, `401`, `403` | Vence reservas de vacante con más de 30 días. |
 | `/api/v1/legajos/mi-legajo` | `GET` | `ASPIRANTE`, `ALUMNO` | Busca el legajo asociado al `token.sub`. | `200`, `404`, `401` | Vista del legajo propio del estudiante o aspirante. |
 | `/api/v1/legajos/{id}` | `GET` | `ASPIRANTE`, `ALUMNO`, `ADMIN_POSGRADO`, `SUPERADMIN` | Aspirante/Alumno solo si es titular; Admin acceso irrestricto. | `200`, `403`, `404`, `401` | Detalle completo de un legajo y su historial de estados. |
 | `/api/v1/legajos/{id}` | `PUT` | `ASPIRANTE` | Solo titular y únicamente si estado es `BORRADOR` u `OBSERVADO`. | `200`, `400`, `403`, `404` | Actualización de datos personales y académicos previos al envío. |
 | `/api/v1/legajos/{id}/enviar` | `POST` | `ASPIRANTE` | Solo titular. Transiciona de `BORRADOR` u `OBSERVADO` a `ENVIADO`. | `200`, `400`, `403`, `404` | Envío formal de la postulación para auditoría administrativa. |
-| `/api/v1/legajos/{id}/estado` | `PATCH` | `ADMIN_POSGRADO`, `SUPERADMIN` | Exclusivo administradores. | `200`, `400`, `401`, `403`, `404` | Transición de estado (`EN_REVISION`, `OBSERVADO`, `APROBADO`, `RECHAZADO`). |
+| `/api/v1/legajos/{id}/estado` | `PATCH` | `ADMIN_POSGRADO`, `SUPERADMIN` | Exclusivo administradores. | `200`, `400`, `401`, `403`, `404` | Transición de estado (`EN_REVISION`, `OBSERVADO`, `APROBADO`, `RECHAZADO`, `COMPLETADO`, `ACTIVO`). |
+| `/api/v1/legajos/{id}/graduar` | `POST` | `ADMIN_POSGRADO`, `SUPERADMIN` | Exclusivo administradores; requiere estado `ACTIVO`. | `200`, `400`, `401`, `403`, `404` | Registra la graduación y pasa el legajo a `GRADUADO`. |
 
 **Estado de implementación del Core:** cada usuario puede tener un único legajo. La creación
 usa el perfil autenticado y una cohorte abierta; los datos no presentes en la tabla actual
@@ -267,11 +269,19 @@ Las transiciones de estado son atómicas y están gobernadas por reglas de negoc
         ▼                      ▼                       ▼
  ┌─────────────┐        ┌─────────────┐         ┌─────────────┐
  │  OBSERVADO  │        │  APROBADO   │         │  RECHAZADO  │ (Fin)
- └──────┬──────┘        └─────────────┘         └─────────────┘
-        │                      │
-        │ ASPIRANTE: corregir()│ Transición automática:
-        └──────────────────────┘ 1. Emite `numero_legajo`
-                                 2. Promociona a rol `ALUMNO`
+ └──────┬──────┘        └──────┬──────┘         └─────────────┘
+        │                      │ ADMIN: completar()
+        │ ASPIRANTE: corregir()│ 1. Emite `numero_legajo`
+        └──────────────────────┘ 2. Promociona a rol `ALUMNO`
+                               ▼
+                        ┌─────────────┐
+                        │ COMPLETADO  │──► VENCIDO (30 días sin matricular)
+                        └──────┬──────┘
+                               │ ADMIN: activar()
+                               ▼
+                        ┌─────────────┐
+                        │   ACTIVO    │──► GRADUADO (ADMIN: graduar())
+                        └─────────────┘
 ```
 
 ### 6.1 Matriz de Transiciones Permitidas
@@ -283,8 +293,12 @@ Las transiciones de estado son atómicas y están gobernadas por reglas de negoc
 | `ENVIADO` | `EN_REVISION` | `ADMIN_POSGRADO`, `SUPERADMIN` | Bloquea modificaciones y asigna auditor. |
 | `EN_REVISION` | `OBSERVADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | Requiere ingresar `motivo_observacion`. Habilita al `ASPIRANTE` a reemplazar documentos o corregir datos. |
 | `OBSERVADO` | `ENVIADO` | `ASPIRANTE` | Re-envío tras subsanar las observaciones señaladas. |
-| `EN_REVISION` | `APROBADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | **Acción irreversible:** Genera `numero_legajo` único (`YY-CCCC-CC-NNN`), actualiza rol de usuario a `ALUMNO` y bloquea modificaciones futuras. |
+| `EN_REVISION` | `APROBADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | **Acción irreversible:** Genera `numero_legajo` único (`YY-CCCC-CC-NNN`), actualiza rol de usuario a `ALUMNO` y bloquea modificaciones futuras. Envía email de aprobación. |
 | `EN_REVISION` | `RECHAZADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | **Acción irreversible:** Requiere motivo formal de rechazo. Cierra el legajo. |
+| `APROBADO` | `COMPLETADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | Registra `fecha_completado`; inicia el plazo de reserva de vacante. |
+| `COMPLETADO` | `ACTIVO` | `ADMIN_POSGRADO`, `SUPERADMIN` | Matricula al alumno. |
+| `APROBADO` / `COMPLETADO` | `VENCIDO` | Sistema / `ADMIN_POSGRADO` | Proceso de vencimiento a los 30 días sin matriculación; registra auditoría y envía email. |
+| `ACTIVO` | `GRADUADO` | `ADMIN_POSGRADO`, `SUPERADMIN` | Acción `POST /legajos/{id}/graduar`; registra `fecha_graduacion`, auditoría y email. |
 
 ---
 

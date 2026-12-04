@@ -101,6 +101,7 @@ docker compose exec backend pytest -v
 - Backend API & Swagger: `http://localhost:8000/api/docs`
 - Healthcheck activo: `http://localhost:8000/api/v1/health`
 - Frontend UI: `http://localhost:3000`
+- Emails de desarrollo (MailHog): `http://localhost:8025`
 - Para ejecutar el backend sin Docker, seguí [`app/backend/README.md`](app/backend/README.md).
 
 ---

@@ -14,6 +14,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 ### Added
 - Estructura inicial del repositorio
 - Documentación base: SRS, PRD, BFD, Arquitectura, Cronograma
+- Emails reales del trámite (confirmación, observación, aprobación, vencimiento y graduación) con plantillas y SMTP/MailHog.
+- Vencimiento automático de reservas de vacante a los 30 días (`POST /api/v1/legajos/vencimientos`).
+- Graduación de legajos activos (`POST /api/v1/legajos/{legajo_id}/graduar`) y fechas de completado/graduación.
+- Servicio MailHog en Docker Compose para desarrollo.
+- Cobertura del módulo de email en el pipeline de CI.
+
+### Changed
+- Workflow de legajo: `APROBADO → COMPLETADO → ACTIVO`, con auditoría de cada transición.
+- Documentación de endpoints y puesta en marcha actualizada.
 
 ---
 
