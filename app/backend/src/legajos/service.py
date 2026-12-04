@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -126,6 +127,61 @@ async def list_legajos(
         .limit(page_size)
     )
     return list((await db.scalars(query)).all()), total or 0
+
+
+def _normalize_search(value: str | None) -> str:
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFD", value.lower().strip())
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+async def list_legajos_for_export(
+    db: AsyncSession,
+    *,
+    cohorte_id: UUID | None = None,
+    estado: LegajoEstado | None = None,
+    carrera: str | None = None,
+    q: str | None = None,
+    solicita_beca: bool | None = None,
+) -> list[Legajo]:
+    filters = []
+    if cohorte_id is not None:
+        filters.append(Legajo.cohorte_id == cohorte_id)
+    if estado is not None:
+        filters.append(Legajo.estado == estado.value)
+    if solicita_beca is not None:
+        filters.append(Legajo.solicita_beca.is_(solicita_beca))
+
+    query = (
+        select(Legajo)
+        .options(selectinload(Legajo.cohorte))
+        .where(*filters)
+        .order_by(Legajo.created_at.desc(), Legajo.id)
+    )
+    items = list((await db.scalars(query)).all())
+
+    normalized_carrera = _normalize_search(carrera)
+    if normalized_carrera:
+        items = [
+            item
+            for item in items
+            if item.cohorte is not None
+            and _normalize_search(item.cohorte.carrera or item.cohorte.nombre) == normalized_carrera
+        ]
+
+    normalized_query = _normalize_search(q)
+    if normalized_query:
+        items = [
+            item
+            for item in items
+            if normalized_query in _normalize_search(f"{item.nombre} {item.apellido}")
+            or normalized_query in _normalize_search(f"{item.apellido} {item.nombre}")
+            or normalized_query in _normalize_search(item.dni)
+            or normalized_query in _normalize_search(item.numero_legajo)
+        ]
+
+    return items
 
 
 async def get_legajo(db: AsyncSession, legajo_id: UUID) -> Legajo:

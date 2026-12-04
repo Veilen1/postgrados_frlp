@@ -10,6 +10,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 ## [Unreleased]
 
 ### Added
+- **Exportación Excel (`.xlsx`) de legajos (`RF-CORE-004` / `US-CORE-008`):**
+  - Endpoint `GET /api/v1/legajos/export` en FastAPI (`ADMIN_POSGRADO` / `SUPERADMIN`) con soporte para filtros activos (`cohorte_id`, `estado`, `carrera`, `q`, `solicita_beca`), encabezados en negrita, auto-filtro, ancho automático de columnas, protección contra formula injection y nombre de archivo con fecha.
+  - Botón **Exportar Excel** integrado en `PanelConduccionInscripciones.jsx` y `legajoService.exportarLegajosExcel`, con tests unitarios en backend y frontend.
+- **Manual de Usuario (`docs/MANUAL_USUARIO.md`):**
+  - Documentación completa de instalación con Docker/Makefile, roles RBAC, credenciales de prueba, flujos operativos (aspirante, corrección de observados, conducción, exportación Excel, cohortes, estadísticas y docente) y resolución de problemas.
 - **Módulo Core end-to-end integrado con PostgreSQL y FastAPI:**
   - Registro y auto-login de aspirantes desde el acceso público, flujo de preinscripción conectado a cohortes abiertas dinámicas y envío formal de legajos (`POST /api/v1/legajos/{id}/enviar`).
   - Vista `MiLegajo.jsx` para aspirantes y alumnos, con visualización de estado, observaciones y edición/reenvío de legajos en `BORRADOR` u `OBSERVADO` (`PUT /api/v1/legajos/{id}`).
