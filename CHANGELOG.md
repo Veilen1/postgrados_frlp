@@ -10,6 +10,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 ## [Unreleased]
 
 ### Added
+- **Exportación Excel (`.xlsx`) de legajos (`RF-CORE-004` / `US-CORE-008`):**
+  - Endpoint `GET /api/v1/legajos/export` en FastAPI (`ADMIN_POSGRADO` / `SUPERADMIN`) con soporte para filtros activos (`cohorte_id`, `estado`, `carrera`, `q`, `solicita_beca`), encabezados en negrita, auto-filtro, ancho automático de columnas, protección contra formula injection y nombre de archivo con fecha.
+  - Botón **Exportar Excel** integrado en `PanelConduccionInscripciones.jsx` y `legajoService.exportarLegajosExcel`, con tests unitarios en backend y frontend.
+- **Manual de Usuario (`docs/MANUAL_USUARIO.md`):**
+  - Documentación completa de instalación con Docker/Makefile, roles RBAC, credenciales de prueba, flujos operativos (aspirante, corrección de observados, conducción, exportación Excel, cohortes, estadísticas y docente) y resolución de problemas.
 - **Módulo Core end-to-end integrado con PostgreSQL y FastAPI:**
   - Registro y auto-login de aspirantes desde el acceso público, flujo de preinscripción conectado a cohortes abiertas dinámicas y envío formal de legajos (`POST /api/v1/legajos/{id}/enviar`).
   - Vista `MiLegajo.jsx` para aspirantes y alumnos, con visualización de estado, observaciones y edición/reenvío de legajos en `BORRADOR` u `OBSERVADO` (`PUT /api/v1/legajos/{id}`).
@@ -20,6 +25,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Testing & CI/CD:**
   - Suite frontend con Vitest + React Testing Library (`services.test.js`, `Preinscripcion.test.jsx`, `MiLegajo.test.jsx`, `PanelConduccionInscripciones.test.jsx`, `PanelConduccionEstudiante.test.jsx`, `VistaPostgrados.test.jsx`, `VistaEstadisticas.test.jsx` y `flujoCompletoE2E.test.jsx`) integrada en `.github/workflows/ci.yml`.
   - Pruebas backend ampliadas para orden de foreign keys en `create_legajo`, perfil de aspirante y documentos `ANALITICO`.
+- **Cierre del workflow Core (emails, vencimiento y graduación):**
+  - Emails reales del trámite (confirmación, observación, aprobación, vencimiento y graduación) con plantillas y SMTP/MailHog.
+  - Vencimiento automático de reservas de vacante a los 30 días (`POST /api/v1/legajos/vencimientos`).
+  - Graduación de legajos activos (`POST /api/v1/legajos/{legajo_id}/graduar`) y fechas de completado/graduación.
+  - Servicio MailHog en Docker Compose para desarrollo y cobertura del módulo de email en CI.
+
+### Changed
+- Workflow de legajo: `APROBADO → COMPLETADO → ACTIVO`, con auditoría de cada transición.
+- Documentación de endpoints y puesta en marcha actualizada.
 
 ### Fixed
 - Orden correcto de `await db.flush()` dentro de `try/except IntegrityError` en `create_legajo()` para respetar la FK de `auditoria_legajos` en PostgreSQL.

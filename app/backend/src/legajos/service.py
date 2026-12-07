@@ -1,13 +1,15 @@
-from datetime import UTC, datetime
+import unicodedata
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.cohortes.models import Cohorte
+from src.legajos.email_notifier import LegajoEmailEvent, notify_legajo
 from src.legajos.models import AuditoriaLegajo, Documento, Legajo
 from src.legajos.schemas import (
     LegajoCreate,
@@ -16,7 +18,14 @@ from src.legajos.schemas import (
     LegajoUpdate,
 )
 from src.shared.auth.errors import AuthenticationError
+from src.shared.email import EmailNotifier
 from src.shared.models import User
+
+RESERVATION_EXPIRATION_DAYS = 30
+RESERVATION_STATES = {
+    LegajoEstado.APROBADO.value,
+    LegajoEstado.COMPLETADO.value,
+}
 
 
 def _not_found(message: str) -> AuthenticationError:
@@ -128,6 +137,61 @@ async def list_legajos(
     return list((await db.scalars(query)).all()), total or 0
 
 
+def _normalize_search(value: str | None) -> str:
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFD", value.lower().strip())
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+async def list_legajos_for_export(
+    db: AsyncSession,
+    *,
+    cohorte_id: UUID | None = None,
+    estado: LegajoEstado | None = None,
+    carrera: str | None = None,
+    q: str | None = None,
+    solicita_beca: bool | None = None,
+) -> list[Legajo]:
+    filters = []
+    if cohorte_id is not None:
+        filters.append(Legajo.cohorte_id == cohorte_id)
+    if estado is not None:
+        filters.append(Legajo.estado == estado.value)
+    if solicita_beca is not None:
+        filters.append(Legajo.solicita_beca.is_(solicita_beca))
+
+    query = (
+        select(Legajo)
+        .options(selectinload(Legajo.cohorte))
+        .where(*filters)
+        .order_by(Legajo.created_at.desc(), Legajo.id)
+    )
+    items = list((await db.scalars(query)).all())
+
+    normalized_carrera = _normalize_search(carrera)
+    if normalized_carrera:
+        items = [
+            item
+            for item in items
+            if item.cohorte is not None
+            and _normalize_search(item.cohorte.carrera or item.cohorte.nombre) == normalized_carrera
+        ]
+
+    normalized_query = _normalize_search(q)
+    if normalized_query:
+        items = [
+            item
+            for item in items
+            if normalized_query in _normalize_search(f"{item.nombre} {item.apellido}")
+            or normalized_query in _normalize_search(f"{item.apellido} {item.nombre}")
+            or normalized_query in _normalize_search(item.dni)
+            or normalized_query in _normalize_search(item.numero_legajo)
+        ]
+
+    return items
+
+
 async def get_legajo(db: AsyncSession, legajo_id: UUID) -> Legajo:
     legajo = await db.scalar(
         select(Legajo).options(selectinload(Legajo.cohorte)).where(Legajo.id == legajo_id)
@@ -208,7 +272,12 @@ async def update_legajo(
     return legajo
 
 
-async def send_legajo(db: AsyncSession, legajo: Legajo, user: User) -> Legajo:
+async def send_legajo(
+    db: AsyncSession,
+    legajo: Legajo,
+    user: User,
+    notifier: EmailNotifier | None = None,
+) -> Legajo:
     _assert_owner(legajo, user)
     if legajo.estado not in {LegajoEstado.BORRADOR.value, LegajoEstado.OBSERVADO.value}:
         raise AuthenticationError(
@@ -265,6 +334,7 @@ async def send_legajo(db: AsyncSession, legajo: Legajo, user: User) -> Legajo:
     )
     await db.commit()
     await db.refresh(legajo)
+    await notify_legajo(notifier, legajo, LegajoEmailEvent.CONFIRMACION)
     return legajo
 
 
@@ -273,6 +343,7 @@ async def update_legajo_state(
     legajo: Legajo,
     payload: LegajoEstadoUpdate,
     user: User,
+    notifier: EmailNotifier | None = None,
 ) -> Legajo:
     locked_legajo = await db.scalar(
         select(Legajo)
@@ -293,6 +364,8 @@ async def update_legajo_state(
             LegajoEstado.APROBADO.value,
             LegajoEstado.RECHAZADO.value,
         },
+        LegajoEstado.APROBADO.value: {LegajoEstado.COMPLETADO.value},
+        LegajoEstado.COMPLETADO.value: {LegajoEstado.ACTIVO.value},
     }
     if target_state not in allowed_transitions.get(legajo.estado, set()):
         raise AuthenticationError(
@@ -359,6 +432,9 @@ async def update_legajo_state(
             )
         legajo.motivo_observacion = comment
 
+    if target_state == LegajoEstado.COMPLETADO.value:
+        legajo.fecha_completado = datetime.now(UTC)
+
     previous_state = legajo.estado
     legajo.estado = target_state
     db.add(
@@ -373,4 +449,105 @@ async def update_legajo_state(
     )
     await db.commit()
     await db.refresh(legajo)
+
+    if target_state == LegajoEstado.OBSERVADO.value:
+        await notify_legajo(notifier, legajo, LegajoEmailEvent.OBSERVACION, motivo=comment)
+    elif target_state == LegajoEstado.APROBADO.value:
+        await notify_legajo(notifier, legajo, LegajoEmailEvent.APROBACION)
+    return legajo
+
+
+async def expire_reservations(
+    db: AsyncSession,
+    *,
+    now: datetime | None = None,
+    notifier: EmailNotifier | None = None,
+) -> list[Legajo]:
+    """Pasa a VENCIDO las reservas aprobadas o completadas hace 30 días."""
+
+    reference = now or datetime.now(UTC)
+    cutoff = reference - timedelta(days=RESERVATION_EXPIRATION_DAYS)
+    query = (
+        select(Legajo)
+        .options(selectinload(Legajo.cohorte))
+        .where(
+            Legajo.estado.in_(RESERVATION_STATES),
+            or_(
+                and_(
+                    Legajo.estado == LegajoEstado.APROBADO.value,
+                    Legajo.fecha_aprobacion <= cutoff,
+                ),
+                and_(
+                    Legajo.estado == LegajoEstado.COMPLETADO.value,
+                    Legajo.fecha_completado <= cutoff,
+                ),
+            ),
+        )
+        .with_for_update()
+    )
+    legajos = list((await db.scalars(query)).all())
+    if not legajos:
+        return []
+
+    for legajo in legajos:
+        previous_state = legajo.estado
+        legajo.estado = LegajoEstado.VENCIDO.value
+        db.add(
+            AuditoriaLegajo(
+                id=uuid4(),
+                legajo_id=legajo.id,
+                estado_anterior=previous_state,
+                estado_nuevo=LegajoEstado.VENCIDO.value,
+                comentario=(
+                    "Vencimiento automático de la reserva de vacante "
+                    f"({RESERVATION_EXPIRATION_DAYS} días)"
+                ),
+                usuario_id=None,
+            )
+        )
+    await db.commit()
+
+    for legajo in legajos:
+        await db.refresh(legajo)
+        await notify_legajo(notifier, legajo, LegajoEmailEvent.VENCIMIENTO)
+    return legajos
+
+
+async def graduate_legajo(
+    db: AsyncSession,
+    legajo_id: UUID,
+    user: User,
+    notifier: EmailNotifier | None = None,
+) -> Legajo:
+    legajo = await db.scalar(
+        select(Legajo)
+        .where(Legajo.id == legajo_id)
+        .options(selectinload(Legajo.cohorte))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if legajo is None:
+        raise _not_found("No se encontró el legajo")
+    if legajo.estado != LegajoEstado.ACTIVO.value:
+        raise AuthenticationError(
+            "Solo se pueden graduar legajos en estado ACTIVO",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    previous_state = legajo.estado
+    legajo.estado = LegajoEstado.GRADUADO.value
+    legajo.fecha_graduacion = datetime.now(UTC)
+    db.add(
+        AuditoriaLegajo(
+            id=uuid4(),
+            legajo_id=legajo.id,
+            estado_anterior=previous_state,
+            estado_nuevo=LegajoEstado.GRADUADO.value,
+            comentario="Graduación del estudiante",
+            usuario_id=user.id,
+        )
+    )
+    await db.commit()
+    await db.refresh(legajo)
+    await notify_legajo(notifier, legajo, LegajoEmailEvent.GRADUACION)
     return legajo

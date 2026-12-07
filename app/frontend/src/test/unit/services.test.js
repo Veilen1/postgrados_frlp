@@ -380,4 +380,40 @@ describe('inscripcionService y authService', () => {
       expect.objectContaining({ method: 'DELETE' })
     );
   });
+
+  it('exportarLegajosExcel envía filtros activos y descarga el archivo .xlsx', async () => {
+    localStorage.setItem('access_token', 'jwt-admin');
+    const createObjectURL = vi.fn().mockReturnValue('blob:excel-url');
+    const revokeObjectURL = vi.fn();
+    window.URL.createObjectURL = createObjectURL;
+    window.URL.revokeObjectURL = revokeObjectURL;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name) =>
+          name.toLowerCase() === 'content-disposition'
+            ? 'attachment; filename="inscriptos-posgrado-2026-12-04.xlsx"'
+            : null,
+      },
+      blob: async () => new Blob(['xlsx-bytes']),
+    });
+
+    const filename = await legajoService.exportarLegajosExcel({
+      estado: 'APROBADO',
+      carrera: 'Maestría en Sistemas',
+      q: 'Benitez',
+    });
+
+    expect(filename).toBe('inscriptos-posgrado-2026-12-04.xlsx');
+    const [calledUrl, calledOpts] = globalThis.fetch.mock.calls[0];
+    expect(calledUrl).toContain('/legajos/export?');
+    expect(calledUrl).toContain('estado=APROBADO');
+    expect(calledUrl).toContain('q=Benitez');
+    expect(calledOpts.headers.Authorization).toBe('Bearer jwt-admin');
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:excel-url');
+  });
 });
